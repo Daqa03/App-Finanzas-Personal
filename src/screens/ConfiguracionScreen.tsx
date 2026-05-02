@@ -1,124 +1,207 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Image, Switch, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { supabase } from '../../supabase';
+import { theme } from '../theme';
+
+interface Rate {
+  id?: string;
+  target_currency: 'VES' | 'COP';
+  rate: number;
+  updated_at?: string;
+}
 
 export default function ConfiguracionScreen() {
-  const { width } = useWindowDimensions();
-  const isMobile = width < 768;
+  const [loading, setLoading] = useState(true);
+  const [savingRates, setSavingRates] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  
+  const [mainCurrency, setMainCurrency] = useState<'USD'|'VES'|'COP'>('USD');
 
-  // --- Estados de Tasas ---
-  const [tasaUSD, setTasaUSD] = useState('');
-  const [tasaVES, setTasaVES] = useState('');
-  const [savingTasas, setSavingTasas] = useState(false);
+  const [rateVES, setRateVES] = useState<Rate>({ target_currency: 'VES', rate: 0 });
+  const [rateCOP, setRateCOP] = useState<Rate>({ target_currency: 'COP', rate: 0 });
 
-  // --- Estados de Preferencias (Simulados para el UI) ---
-  const [nombre, setNombre] = useState('Fabiola Sanchez');
-  const [correo, setCorreo] = useState('contacto@dfcosmetics.com');
-  const [notificaciones, setNotificaciones] = useState(true);
+  const [inputVES, setInputVES] = useState('');
+  const [inputCOP, setInputCOP] = useState('');
 
   useEffect(() => {
-    const fetchTasas = async () => {
-      const { data } = await supabase.from('tasas_cambio').select('*');
-      if (data) {
-        const usd = data.find(t => t.moneda === 'USD');
-        const ves = data.find(t => t.moneda === 'VES');
-        if (usd) setTasaUSD(usd.tasa_en_cop.toString());
-        if (ves) setTasaVES(ves.tasa_en_cop.toString());
-      }
-    };
-    fetchTasas();
+    fetchData();
   }, []);
 
-  const guardarTasas = async () => {
-    setSavingTasas(true);
-    try {
-      await supabase.from('tasas_cambio').upsert([
-        { moneda: 'USD', tasa_en_cop: parseFloat(tasaUSD) },
-        { moneda: 'VES', tasa_en_cop: parseFloat(tasaVES) }
-      ], { onConflict: 'moneda' });
-      alert('Tasas actualizadas correctamente');
-    } catch (error) {
-      alert('Error al actualizar las tasas');
-    } finally {
-      setSavingTasas(false);
+  const fetchData = async () => {
+    setLoading(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    // Fetch Rates
+    const { data: rates } = await supabase.from('exchange_rates').select('*').eq('user_id', user.id);
+    if (rates && rates.length > 0) {
+      const ves = rates.find(r => r.target_currency === 'VES');
+      const cop = rates.find(r => r.target_currency === 'COP');
+      if (ves) { setRateVES(ves as Rate); setInputVES(ves.rate.toString()); }
+      if (cop) { setRateCOP(cop as Rate); setInputCOP(cop.rate.toString()); }
     }
+
+    // Fetch Settings
+    const { data: settings } = await supabase.from('user_settings').select('main_currency').eq('user_id', user.id).single();
+    if (settings && settings.main_currency) {
+      setMainCurrency(settings.main_currency as 'USD'|'VES'|'COP');
+    }
+
+    setLoading(false);
+  };
+
+  const handleSaveRate = async (currency: 'VES' | 'COP', inputValue: string, currentRate: Rate) => {
+    const newRate = parseFloat(inputValue);
+    if (isNaN(newRate) || newRate <= 0) return Alert.alert('Error', 'Ingresa una tasa válida mayor a 0');
+
+    setSavingRates(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    
+    if (user) {
+      let error;
+      if (currentRate.id) {
+        const res = await supabase.from('exchange_rates').update({ rate: newRate, updated_at: new Date().toISOString() }).eq('id', currentRate.id);
+        error = res.error;
+      } else {
+        const res = await supabase.from('exchange_rates').insert([{ user_id: user.id, base_currency: 'USD', target_currency: currency, rate: newRate }]);
+        error = res.error;
+      }
+
+      if (!error) {
+        Alert.alert('Éxito', `Tasa de ${currency} actualizada correctamente.`);
+        fetchData();
+      } else {
+        Alert.alert('Error', 'No se pudo guardar la tasa.');
+      }
+    }
+    setSavingRates(false);
+  };
+
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      // Intentamos actualizar, si no existe insertamos
+      const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, main_currency: mainCurrency });
+      if (!error) {
+        Alert.alert('Éxito', 'Configuración guardada correctamente.');
+      } else {
+        Alert.alert('Error', 'Ejecuta el SQL proporcionado para crear user_settings si aún no lo has hecho.');
+      }
+    }
+    setSavingSettings(false);
+  };
+
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return 'Nunca';
+    const d = new Date(dateString);
+    return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, isMobile && styles.containerMobile]} showsVerticalScrollIndicator={false}>
-      
-      {/* CABECERA */}
+    <ScrollView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.mainTitle}>Configuración</Text>
-        <Text style={styles.subTitle}>Gestiona las tasas de cambio para las conversiones automáticas del sistema.</Text>
-      </View>
-
-      {/* TARJETA 1: TASAS DE CAMBIO */}
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.iconText}>🔄</Text>
-          <Text style={styles.cardTitle}>Tasas de Cambio Diarias</Text>
-        </View>
-        <Text style={styles.cardDesc}>Actualiza las tasas de conversión para las transacciones del día.</Text>
-        
-        <View style={styles.inputWrapper}>
-          <Text style={styles.label}>TASA USD A COP</Text>
-          <View style={styles.inputWithPrefix}>
-            <Text style={styles.prefix}>$</Text>
-            <TextInput 
-              style={[styles.inputInner, {outlineStyle: 'none'} as any]} 
-              value={tasaUSD} 
-              onChangeText={setTasaUSD} 
-              keyboardType="numeric" 
-            />
-          </View>
-        </View>
-
-        <View style={styles.inputWrapper}>
-          <Text style={styles.label}>TASA VES A COP</Text>
-          <View style={styles.inputWithPrefix}>
-            <Text style={styles.prefix}>Bs</Text>
-            <TextInput 
-              style={[styles.inputInner, {outlineStyle: 'none'} as any]} 
-              value={tasaVES} 
-              onChangeText={setTasaVES} 
-              keyboardType="numeric" 
-            />
-          </View>
-        </View>
-
-        <View style={styles.rightAlignContainer}>
-          <TouchableOpacity style={styles.vinotintoBtn} onPress={guardarTasas} disabled={savingTasas}>
-            {savingTasas ? <ActivityIndicator color="#FFF" /> : <Text style={styles.vinotintoBtnText}>Guardar Tasas</Text>}
-          </TouchableOpacity>
+        <View>
+          <Text style={styles.title}>Configuración</Text>
+          <Text style={styles.subtitle}>Preferencias y Tasas de Cambio</Text>
         </View>
       </View>
 
+      {loading ? (
+        <ActivityIndicator size="large" color={theme.colors.primary} style={{ marginTop: 50 }} />
+      ) : (
+        <View style={styles.cardsContainer}>
+          
+          {/* Preferencias de Moneda */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>⚙️ Preferencias</Text>
+            </View>
+            <Text style={styles.label}>Moneda Principal (Dashboard)</Text>
+            
+            <View style={styles.currencySelector}>
+              {(['USD', 'VES', 'COP'] as const).map(curr => (
+                <TouchableOpacity
+                  key={curr}
+                  style={[styles.currencyBtn, mainCurrency === curr && styles.currencyBtnActive]}
+                  onPress={() => setMainCurrency(curr)}
+                >
+                  <Text style={[styles.currencyBtnText, mainCurrency === curr && styles.currencyBtnTextActive]}>
+                    {curr}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSettings} disabled={savingSettings}>
+              {savingSettings ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.saveBtnText}>Guardar Preferencias</Text>}
+            </TouchableOpacity>
+          </View>
+
+          {/* Tasas Manuales */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>🇻🇪 Tasa Bolívar (VES)</Text>
+              <Text style={styles.lastUpdated}>Actualizado: {formatDate(rateVES.updated_at)}</Text>
+            </View>
+            <View style={styles.inputRow}>
+              <Text style={styles.currencyPrefix}>1 USD =</Text>
+              <TextInput style={[styles.input, {outlineStyle: 'none'} as any]} value={inputVES} onChangeText={setInputVES} keyboardType="numeric" />
+              <Text style={styles.currencySuffix}>Bs</Text>
+            </View>
+            <TouchableOpacity style={styles.saveBtn} onPress={() => handleSaveRate('VES', inputVES, rateVES)} disabled={savingRates}>
+              <Text style={styles.saveBtnText}>Actualizar VES</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>🇨🇴 Tasa Peso (COP)</Text>
+              <Text style={styles.lastUpdated}>Actualizado: {formatDate(rateCOP.updated_at)}</Text>
+            </View>
+            <View style={styles.inputRow}>
+              <Text style={styles.currencyPrefix}>1 USD =</Text>
+              <TextInput style={[styles.input, {outlineStyle: 'none'} as any]} value={inputCOP} onChangeText={setInputCOP} keyboardType="numeric" />
+              <Text style={styles.currencySuffix}>COP</Text>
+            </View>
+            <TouchableOpacity style={styles.saveBtn} onPress={() => handleSaveRate('COP', inputCOP, rateCOP)} disabled={savingRates}>
+              <Text style={styles.saveBtnText}>Actualizar COP</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ height: 40 }} />
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 30, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 100 },
-  containerMobile: { padding: 15, paddingBottom: 80 }, 
+  container: { flex: 1, padding: 20, backgroundColor: theme.colors.background },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 },
+  title: { fontSize: 28, fontWeight: 'bold', color: theme.colors.text },
+  subtitle: { fontSize: 14, color: theme.colors.textSecondary, marginTop: 5 },
   
-  header: { marginBottom: 30 },
-  mainTitle: { fontSize: 32, fontWeight: '900', color: '#6B0D23', marginBottom: 8 },
-  subTitle: { fontSize: 15, color: '#4B5563', lineHeight: 22 },
-
-  card: { backgroundColor: '#FFF', borderRadius: 20, padding: 25, marginBottom: 25, borderWidth: 1, borderColor: '#F3F4F6', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.03, shadowRadius: 10, elevation: 2 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15, gap: 10 },
-  iconText: { fontSize: 24 },
-  cardTitle: { fontSize: 20, fontWeight: '700', color: '#1A1A1A' },
-  cardDesc: { fontSize: 14, color: '#4B5563', marginBottom: 20, lineHeight: 20 },
-
-  inputWrapper: { marginBottom: 20 },
-  label: { fontSize: 11, fontWeight: '700', color: '#1A1A1A', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
-  inputWithPrefix: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, paddingHorizontal: 15, height: 50 },
-  prefix: { fontSize: 16, color: '#6B7280', marginRight: 10, fontWeight: '500' },
-  inputInner: { flex: 1, fontSize: 16, color: '#1A1A1A' },
+  cardsContainer: { gap: 20 },
   
-  rightAlignContainer: { alignItems: 'flex-end', marginTop: 5 },
-  vinotintoBtn: { backgroundColor: '#6B0D23', paddingVertical: 12, paddingHorizontal: 25, borderRadius: 12, minWidth: 140, alignItems: 'center' },
-  vinotintoBtnText: { color: '#FFF', fontWeight: 'bold', fontSize: 15 },
+  card: { backgroundColor: theme.colors.surface, padding: 25, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  cardTitle: { fontSize: 18, fontWeight: 'bold', color: theme.colors.text },
+  lastUpdated: { fontSize: 12, color: theme.colors.textSecondary },
+  
+  label: { fontSize: 14, fontWeight: 'bold', color: theme.colors.textSecondary, marginBottom: 15 },
+  
+  currencySelector: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  currencyBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, alignItems: 'center', backgroundColor: theme.colors.surfaceLight },
+  currencyBtnActive: { backgroundColor: 'rgba(139, 92, 246, 0.15)', borderColor: theme.colors.primary },
+  currencyBtnText: { color: theme.colors.textSecondary, fontWeight: 'bold' },
+  currencyBtnTextActive: { color: theme.colors.primary, fontWeight: 'bold' },
+
+  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.surfaceLight, borderRadius: 12, paddingHorizontal: 15, borderWidth: 1, borderColor: theme.colors.border },
+  currencyPrefix: { fontSize: 18, fontWeight: 'bold', color: theme.colors.textSecondary, marginRight: 10 },
+  currencySuffix: { fontSize: 18, fontWeight: 'bold', color: theme.colors.textSecondary, marginLeft: 10 },
+  input: { flex: 1, paddingVertical: 15, fontSize: 22, fontWeight: 'bold', color: theme.colors.primary, textAlign: 'right' },
+  
+  saveBtn: { backgroundColor: theme.colors.primary, paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 20 },
+  saveBtnText: { color: theme.colors.text, fontWeight: 'bold', fontSize: 16 },
 });

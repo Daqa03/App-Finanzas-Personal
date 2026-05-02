@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, TextInput, TouchableOpacity, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, TextInput, TouchableOpacity, ActivityIndicator, useWindowDimensions, StatusBar } from 'react-native';
 import { supabase } from '../../supabase';
+import { theme } from '../theme';
 
 export default function LoginScreen() {
   const { width } = useWindowDimensions();
@@ -34,14 +35,15 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor={theme.colors.background} />
       {/* Círculos decorativos de fondo */}
       <View style={styles.bgCircle1} />
       <View style={styles.bgCircle2} />
 
       <View style={[styles.loginCard, { width: isDesktop ? 400 : '90%' }]}>
         <View style={styles.header}>
-          <Text style={styles.brandName}>D&F Cosmetics</Text>
-          <Text style={styles.subtitle}>Sistema de Gestión Financiera</Text>
+          <Text style={styles.brandName}>Cuadre</Text>
+          <Text style={styles.subtitle}>Finanzas Personales Inteligentes</Text>
         </View>
 
         {errorMsg !== '' && (
@@ -55,7 +57,7 @@ export default function LoginScreen() {
           <TextInput
             style={[styles.input, {outlineStyle: 'none'} as any]}
             placeholder="ejemplo@correo.com"
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={theme.colors.textSecondary}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -66,7 +68,7 @@ export default function LoginScreen() {
           <TextInput
             style={[styles.input, {outlineStyle: 'none'} as any]}
             placeholder="••••••••"
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={theme.colors.textSecondary}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -78,7 +80,7 @@ export default function LoginScreen() {
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator color="#FFF" />
+              <ActivityIndicator color={theme.colors.text} />
             ) : (
               <Text style={styles.loginBtnText}>Iniciar Sesión</Text>
             )}
@@ -86,7 +88,7 @@ export default function LoginScreen() {
         </View>
 
         <Text style={styles.footerText}>
-          Acceso restringido a personal autorizado.
+          Gestiona tu dinero sin estrés.
         </Text>
       </View>
     </View>
@@ -96,7 +98,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: theme.colors.background,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -109,8 +111,8 @@ const styles = StyleSheet.create({
     width: 300,
     height: 300,
     borderRadius: 150,
-    backgroundColor: '#6B0D23',
-    opacity: 0.1
+    backgroundColor: theme.colors.primary,
+    opacity: 0.15
   },
   bgCircle2: {
     position: 'absolute',
@@ -119,47 +121,47 @@ const styles = StyleSheet.create({
     width: 400,
     height: 400,
     borderRadius: 200,
-    backgroundColor: '#6B0D23',
-    opacity: 0.05
+    backgroundColor: theme.colors.primaryDark,
+    opacity: 0.1
   },
   loginCard: {
-    backgroundColor: '#FFF',
+    backgroundColor: theme.colors.surface,
     padding: 30,
     borderRadius: 24,
     elevation: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.3,
     shadowRadius: 20,
     zIndex: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB'
+    borderColor: theme.colors.border
   },
   header: {
     alignItems: 'center',
     marginBottom: 30
   },
   brandName: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '900',
-    color: '#6B0D23',
-    letterSpacing: -0.5
+    color: theme.colors.primary,
+    letterSpacing: 1
   },
   subtitle: {
     fontSize: 14,
-    color: '#6B7280',
+    color: theme.colors.textSecondary,
     marginTop: 5,
     fontWeight: '500'
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
     padding: 10,
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#DC2626',
+    borderLeftColor: theme.colors.danger,
     marginBottom: 20
   },
   errorText: {
-    color: '#DC2626',
+    color: theme.colors.danger,
     fontSize: 13,
     fontWeight: 'bold'
   },
@@ -169,31 +171,31 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: 'bold',
-    color: '#374151',
+    color: theme.colors.textSecondary,
     marginBottom: -5
   },
   input: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: theme.colors.surfaceLight,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: theme.colors.border,
     borderRadius: 10,
     padding: 12,
     fontSize: 15,
-    color: '#111827'
+    color: theme.colors.text
   },
   loginBtn: {
-    backgroundColor: '#6B0D23',
+    backgroundColor: theme.colors.primary,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
     marginTop: 10,
     elevation: 2,
-    shadowColor: '#6B0D23',
+    shadowColor: theme.colors.primary,
     shadowOpacity: 0.3,
     shadowRadius: 5
   },
   loginBtnText: {
-    color: '#FFF',
+    color: theme.colors.text,
     fontSize: 16,
     fontWeight: 'bold'
   },
@@ -201,6 +203,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 25,
     fontSize: 12,
-    color: '#9CA3AF'
+    color: theme.colors.textSecondary
   }
 });

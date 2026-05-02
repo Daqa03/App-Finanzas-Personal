@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "app_web_df",
-    "slug": "app_web_df",
+    "name": "Cuadre App Finanzas",
+    "slug": "cuadre-app-finanzas",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
